@@ -1,6 +1,8 @@
 name: Build RKbot for Windows
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
   push:
     tags:
