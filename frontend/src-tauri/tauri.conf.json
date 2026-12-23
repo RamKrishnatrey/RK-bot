@@ -26,7 +26,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": ["nsis"],
     "shortDescription": "Your local AI assistant and coding workstation",
     "category": "DeveloperTool"
   }
