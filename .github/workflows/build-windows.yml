@@ -46,6 +46,7 @@ jobs:
       - name: Generate Windows application icon
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force frontend/src-tauri/icons | Out-Null
           @'
           from PIL import Image, ImageDraw
           image = Image.new("RGBA", (256, 256), (20, 22, 26, 255))
