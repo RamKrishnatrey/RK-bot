@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, Bot, BrainCircuit, Code2, Cpu, FolderOpen, GitBranch, LayoutDashboard, Network, Plus, Send, Settings2, Workflow, Zap, ChevronDown, LoaderCircle, MessageSquare } from "lucide-react";
+import { Activity, Bot, BrainCircuit, Code2, Cpu, FolderOpen, GitBranch, LayoutDashboard, Network, Plus, Send, Settings2, Workflow, Zap, ChevronDown, LoaderCircle, MessageSquare, Database } from "lucide-react";
 
 type Model = { name: string; size?: number; details?: { parameter_size?: string; family?: string } };
 type ModelResponse = { connected: boolean; models: Model[]; message?: string; default_model?: string | null };
@@ -14,7 +14,8 @@ const nav = [
   { label: "Automations", icon: Workflow },
   { label: "Models", icon: BrainCircuit },
   { label: "Connections", icon: Network },
-  { label: "Monitoring", icon: Activity }
+  { label: "Monitoring", icon: Activity },
+  { label: "Memory", icon: Database }
 ];
 
 export default function App() {
@@ -29,6 +30,9 @@ export default function App() {
   const [prompt, setPrompt] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [memoryNodes, setMemoryNodes] = useState<Array<{id:string;scope:string;scope_key:string;kind:string;content:string;source:string}>>([]);
+  const [memoryDraft, setMemoryDraft] = useState("");
+  const [memoryScope, setMemoryScope] = useState("global");
   const chatEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -66,6 +70,10 @@ export default function App() {
   };
 
   useEffect(() => { void loadConversations(); }, []);
+  useEffect(() => {
+    if (page !== "Memory") return;
+    fetch(`${API}/api/memory`).then(r => r.json()).then(data => setMemoryNodes(data.nodes ?? [])).catch(() => setMemoryNodes([]));
+  }, [page]);
   useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, sending]);
 
   async function startNewConversation() {
@@ -94,6 +102,25 @@ export default function App() {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: title.trim() })
     });
     await loadConversations();
+  }
+
+  async function addMemoryNode(event: FormEvent) {
+    event.preventDefault();
+    if (!memoryDraft.trim()) return;
+    const response = await fetch(`${API}/api/memory`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: memoryDraft.trim(), scope: memoryScope, scope_key: memoryScope === "model" ? selectedModel : "" })
+    });
+    if (response.ok) {
+      setMemoryDraft("");
+      const data = await fetch(`${API}/api/memory`).then(r => r.json());
+      setMemoryNodes(data.nodes ?? []);
+    }
+  }
+
+  async function deleteMemoryNode(id: string) {
+    await fetch(`${API}/api/memory/${id}`, { method: "DELETE" });
+    setMemoryNodes(nodes => nodes.filter(node => node.id !== id));
   }
 
   async function removeConversation(id: string) {
@@ -185,6 +212,17 @@ export default function App() {
         </div>
         {error && <div className="chat-error">{error}</div>}
         <form className="composer" onSubmit={sendMessage}><textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={ollamaOnline ? "Message your local model…" : "Waiting for backend and Ollama…"} rows={2} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }} disabled={sending}/><button type="submit" disabled={sending || !prompt.trim() || !ollamaOnline} aria-label="Send message"><Send size={17}/></button><div className="composer-hint">Enter to send · Shift + Enter for new line · Runs locally through Ollama</div></form>
+      </section> : page === "Memory" ? <section className="content">
+        <div className="welcome"><div><div className="eyebrow">SHARED INTELLIGENCE GRAPH</div><h1>Memory.</h1><p>One central memory shared by every model, with optional model-specific notes.</p></div></div>
+        <div className="memory-overview">
+          <div className="memory-stat"><span>GLOBAL MEMORY</span><strong>{memoryNodes.filter(n => n.scope === "global").length}</strong><small>Shared across all models</small></div>
+          <div className="memory-stat"><span>MODEL OVERLAYS</span><strong>{memoryNodes.filter(n => n.scope === "model").length}</strong><small>Additional model-specific context</small></div>
+          <div className="memory-stat"><span>PROJECT MEMORY</span><strong>{memoryNodes.filter(n => n.scope === "project").length}</strong><small>Project-specific context</small></div>
+        </div>
+        <div className="panel memory-add-panel"><div className="panel-title"><h3>Add a memory</h3><span>LOCAL SQLITE</span></div><form className="memory-form" onSubmit={addMemoryNode}><select value={memoryScope} onChange={e => setMemoryScope(e.target.value)}><option value="global">Global — all models</option><option value="model">Selected model only</option><option value="project">Project memory (foundation)</option></select><textarea value={memoryDraft} onChange={e => setMemoryDraft(e.target.value)} placeholder="Example: I prefer explanations with practical examples…" rows={3}/><button className="primary" type="submit" disabled={!memoryDraft.trim()}>Save memory</button></form></div>
+        <div className="section-heading"><div><h2>Memory nodes</h2><p>Saved context is stored locally and supplied to models when chatting.</p></div><span className="live-tag">GRAPH FOUNDATION</span></div>
+        <div className="memory-list">{memoryNodes.map(node => <div className="memory-node" key={node.id}><div><span className="memory-scope">{node.scope}{node.scope === "model" ? ` · ${node.scope_key}` : ""}</span><p>{node.content}</p><small>{node.kind} · {node.source}</small></div><button onClick={() => void deleteMemoryNode(node.id)} title="Delete memory">×</button></div>)}{!memoryNodes.length && <div className="panel memory-empty"><Database size={23}/><b>Your central memory is empty.</b><span>Add a fact or preference. Every model will receive global memories.</span></div>}</div>
+        <div className="graphify-note"><b>Graphify integration planned</b><span>Project code relationships will be imported into this memory graph. The interactive 3D graph explorer is a later visual layer.</span></div>
       </section> : page === "Models" ? <section className="content"><div className="welcome"><div><div className="eyebrow">LOCAL MODEL LIBRARY</div><h1>Your models.</h1><p>Models discovered from your local Ollama installation.</p></div></div><div className="models-grid">{models.map(model => <div className="model-card" key={model.name}><div className="model-card-icon"><BrainCircuit size={18}/></div><b>{model.name}</b><span>{model.details?.parameter_size ?? model.details?.family ?? "Ollama model"}</span><small>{modelSize(model.size)}</small><button onClick={() => { setSelectedModel(model.name); setPage("Chat"); }}>Chat with model <span>↗</span></button></div>)}</div>{!models.length && <div className="panel">No models detected. Check the backend and Ollama connection.</div>}</section> : page === "Overview" ? <section className="content">
         <div className="welcome"><div><div className="eyebrow">YOUR LOCAL AI WORKSPACE</div><h1>Welcome to RKbot.</h1><p>Your models, agents and automations — in one place.</p></div><button className="primary" onClick={() => setPage("Chat")}><Plus size={16}/> New task</button></div>
         <div className="quick-grid"><button className="quick-card" onClick={() => setPage("Chat")}><div className="quick-icon"><Bot/></div><b>Start a conversation</b><span>Ask your local AI assistant anything.</span></button><button className="quick-card" onClick={() => setPage("Developer")}><div className="quick-icon"><Code2/></div><b>Open developer mode</b><span>Work on a project with your coding agent.</span></button><button className="quick-card" onClick={() => setPage("Automations")}><div className="quick-icon"><Workflow/></div><b>Manage automations</b><span>Build and supervise workflows.</span></button></div>
