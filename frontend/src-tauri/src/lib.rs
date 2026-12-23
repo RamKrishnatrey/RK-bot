@@ -11,11 +11,17 @@ pub fn run() {
         .manage(BackendProcess(Mutex::new(None)))
         .setup(|app| {
             if !cfg!(debug_assertions) {
-                let (_events, child) = app
-                    .shell()
-                    .sidecar("binaries/rkbot-backend")?
-                    .spawn()?;
-                *app.state::<BackendProcess>().0.lock().unwrap() = Some(child);
+                match app.shell().sidecar("binaries/rkbot-backend").and_then(|command| command.spawn()) {
+                    Ok((_events, child)) => {
+                        *app.state::<BackendProcess>().0.lock().unwrap() = Some(child);
+                    }
+                    Err(error) => {
+                        // Keep the desktop window alive if the backend cannot start.
+                        // This makes startup failures diagnosable instead of silently
+                        // closing the entire RKbot application.
+                        eprintln!("RKbot backend failed to start: {error}");
+                    }
+                }
             }
             Ok(())
         });
