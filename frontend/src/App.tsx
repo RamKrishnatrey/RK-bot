@@ -2,8 +2,9 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Bot, BrainCircuit, Code2, Cpu, FolderOpen, GitBranch, LayoutDashboard, Network, Plus, Send, Settings2, Workflow, Zap, ChevronDown, LoaderCircle, MessageSquare } from "lucide-react";
 
 type Model = { name: string; size?: number; details?: { parameter_size?: string; family?: string } };
-type ModelResponse = { connected: boolean; models: Model[]; message?: string };
-type Message = { role: "user" | "assistant"; content: string };
+type ModelResponse = { connected: boolean; models: Model[]; message?: string; default_model?: string | null };
+type Message = { id?: string; role: "user" | "assistant"; content: string; model?: string | null; created_at?: string };
+type Conversation = { id: string; title: string; mode: "chat" | "developer"; updated_at: string; last_message?: string };
 const API = "http://127.0.0.1:8765";
 const nav = [
   { label: "Overview", icon: LayoutDashboard },
@@ -23,6 +24,8 @@ export default function App() {
   const [models, setModels] = useState<Model[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -39,7 +42,7 @@ export default function App() {
         setBackendOnline(true);
         setOllamaOnline(data.connected);
         setModels(data.models ?? []);
-        setSelectedModel(current => current || data.models?.[0]?.name || "");
+        setSelectedModel(current => current || data.default_model || (data.models?.some(model => model.name === "gpt-oss:20b") ? "gpt-oss:20b" : data.models?.[0]?.name) || "");
       } catch {
         if (!alive) return;
         setBackendOnline(false);
@@ -52,7 +55,53 @@ export default function App() {
     return () => { alive = false; window.clearInterval(timer); };
   }, []);
 
+  const loadConversations = async () => {
+    try {
+      const response = await fetch(`${API}/api/conversations`);
+      if (response.ok) {
+        const data = await response.json();
+        setConversations(data.conversations ?? []);
+      }
+    } catch { /* conversation history remains available on next refresh */ }
+  };
+
+  useEffect(() => { void loadConversations(); }, []);
   useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, sending]);
+
+  async function startNewConversation() {
+    setPage("Chat");
+    setMessages([]);
+    setError("");
+    setActiveConversationId(null);
+  }
+
+  async function openConversation(id: string) {
+    try {
+      const response = await fetch(`${API}/api/conversations/${id}/messages`);
+      if (!response.ok) throw new Error("Could not load this conversation.");
+      const data = await response.json();
+      setActiveConversationId(id);
+      setMessages((data.messages ?? []).filter((m: Message) => m.role !== "system"));
+      setPage("Chat");
+      setError("");
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not load conversation."); }
+  }
+
+  async function renameConversation(id: string, currentTitle: string) {
+    const title = window.prompt("Rename conversation", currentTitle);
+    if (!title?.trim()) return;
+    await fetch(`${API}/api/conversations/${id}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: title.trim() })
+    });
+    await loadConversations();
+  }
+
+  async function removeConversation(id: string) {
+    if (!window.confirm("Delete this conversation permanently?")) return;
+    await fetch(`${API}/api/conversations/${id}`, { method: "DELETE" });
+    if (activeConversationId === id) { setActiveConversationId(null); setMessages([]); }
+    await loadConversations();
+  }
 
   const modelSize = useMemo(() => (bytes?: number) => {
     if (!bytes) return "Size unavailable";
@@ -77,14 +126,27 @@ export default function App() {
     setSending(true);
     setError("");
     try {
+      let conversationId = activeConversationId;
+      if (!conversationId) {
+        const createResponse = await fetch(`${API}/api/conversations`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: text.slice(0, 52), mode: "chat" })
+        });
+        if (!createResponse.ok) throw new Error("Could not create conversation.");
+        const created = await createResponse.json();
+        conversationId = created.id;
+        setActiveConversationId(conversationId);
+      }
       const response = await fetch(`${API}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: selectedModel, messages: next })
+        body: JSON.stringify({ model: selectedModel, messages: next, conversation_id: conversationId })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || "The model request failed.");
-      setMessages([...next, { role: "assistant", content: data.message?.content ?? "(The model returned an empty response.)" }]);
+      setMessages([...next, { role: "assistant", content: data.message?.content ?? "(The model returned an empty response.)", model: data.model ?? selectedModel }]);
+      await loadConversations();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not reach the selected model.");
     } finally {
@@ -95,9 +157,17 @@ export default function App() {
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">RK</div><div><b>RKbot</b><small>PERSONAL AI WORKSTATION</small></div></div>
-      <button className="new-chat" onClick={() => { setPage("Chat"); setMessages([]); setError(""); }}><Plus size={16}/> New conversation</button>
+      <button className="new-chat" onClick={() => { void startNewConversation(); }}><Plus size={16}/> New conversation</button>
       <div className="nav-label">WORKSPACE</div>
       {nav.map(({label,icon:Icon}) => <button key={label} onClick={() => setPage(label)} className={page === label ? "nav-item active" : "nav-item"}><Icon size={17}/>{label}</button>)}
+      <div className="nav-label">RECENT CHATS</div>
+      <div className="conversation-list">
+        {conversations.slice(0, 10).map(conversation => <div className={activeConversationId === conversation.id ? "conversation-entry selected" : "conversation-entry"} key={conversation.id}>
+          <button className="conversation-open" onClick={() => void openConversation(conversation.id)} title={conversation.title}>{conversation.title}</button>
+          <div className="conversation-actions"><button title="Rename" onClick={() => void renameConversation(conversation.id, conversation.title)}>···</button><button title="Delete" onClick={() => void removeConversation(conversation.id)}>×</button></div>
+        </div>)}
+        {!conversations.length && <div className="conversation-empty">Your conversations will appear here.</div>}
+      </div>
       <div className="sidebar-bottom"><button onClick={() => setPage("Settings")} className={page === "Settings" ? "nav-item active" : "nav-item"}><Settings2 size={17}/> Settings</button><div className="local-status"><span/> Local workspace</div></div>
     </aside>
     <main className="main">
@@ -109,7 +179,7 @@ export default function App() {
         <div className="chat-statusline"><span className={backendOnline ? "status-led good" : "status-led"}/>{backendOnline ? "Backend online" : "Backend offline"}<span className="status-separator">·</span><span className={ollamaOnline ? "status-led good" : "status-led"}/>{ollamaOnline ? `${models.length} local models available` : "Ollama unavailable"}</div>
         <div className="chat-transcript">
           {messages.length === 0 && <div className="chat-empty"><div className="chat-empty-icon"><MessageSquare size={24}/></div><h2>Start a conversation</h2><p>Choose a model above and send your first message.</p><div className="suggestions"><button onClick={() => setPrompt("Explain how you work and what you can help me with.")}>Introduce yourself</button><button onClick={() => setPrompt("Help me plan a Python project.")}>Plan a project</button><button onClick={() => setPrompt("Explain a difficult concept simply.")}>Explain a concept</button></div></div>}
-          {messages.map((message, index) => <div key={index} className={`chat-message ${message.role}`}><div className="message-avatar">{message.role === "assistant" ? "RK" : "YOU"}</div><div className="message-body"><div className="message-role">{message.role === "assistant" ? selectedModel : "YOU"}</div><p>{message.content}</p></div></div>)}
+          {messages.map((message, index) => <div key={index} className={`chat-message ${message.role}`}><div className="message-avatar">{message.role === "assistant" ? "RK" : "YOU"}</div><div className="message-body"><div className="message-role">{message.role === "assistant" ? (message.model || selectedModel) : "YOU"}</div><p>{message.content}</p></div></div>)}
           {sending && <div className="chat-message assistant"><div className="message-avatar">RK</div><div className="message-body"><div className="message-role">{selectedModel}</div><p className="thinking"><LoaderCircle size={15}/> Thinking… first response may take a little while while the model loads.</p></div></div>}
           <div ref={chatEnd}/>
         </div>
