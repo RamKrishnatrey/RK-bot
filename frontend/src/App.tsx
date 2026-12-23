@@ -89,7 +89,7 @@ export default function App() {
       if (!response.ok) throw new Error("Could not load this conversation.");
       const data = await response.json();
       setActiveConversationId(id);
-      setMessages((data.messages ?? []).filter((m: Message) => m.role !== "system"));
+      setMessages(data.messages ?? []);
       setPage("Chat");
       setError("");
     } catch (err) { setError(err instanceof Error ? err.message : "Could not load conversation."); }
