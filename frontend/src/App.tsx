@@ -150,6 +150,8 @@ export default function App() {
     const next: Message[] = [...messages, { role: "user", content: text }];
     setMessages(next);
     setPrompt("");
+    const composerInput = document.querySelector<HTMLTextAreaElement>(".composer textarea");
+    if (composerInput) composerInput.style.height = "auto";
     setSending(true);
     setError("");
     try {
@@ -211,7 +213,7 @@ export default function App() {
           <div ref={chatEnd}/>
         </div>
         {error && <div className="chat-error">{error}</div>}
-        <form className="composer" onSubmit={sendMessage}><textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={ollamaOnline ? "Message your local model…" : "Waiting for backend and Ollama…"} rows={2} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }} disabled={sending}/><button type="submit" disabled={sending || !prompt.trim() || !ollamaOnline} aria-label="Send message"><Send size={17}/></button><div className="composer-hint">Enter to send · Shift + Enter for new line · Runs locally through Ollama</div></form>
+        <form className="composer" onSubmit={sendMessage}><textarea value={prompt} onChange={e => { setPrompt(e.target.value); e.currentTarget.style.height = "auto"; e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 180)}px`; }} placeholder={ollamaOnline ? "Message your local model…" : "Waiting for backend and Ollama…"} rows={2} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }} disabled={sending}/><button type="submit" disabled={sending || !prompt.trim() || !ollamaOnline} aria-label="Send message"><Send size={17}/></button><div className="composer-hint">Enter to send · Shift + Enter for new line · Runs locally through Ollama</div></form>
       </section> : page === "Memory" ? <section className="content">
         <div className="welcome"><div><div className="eyebrow">SHARED INTELLIGENCE GRAPH</div><h1>Memory.</h1><p>One central memory shared by every model, with optional model-specific notes.</p></div></div>
         <div className="memory-overview">
