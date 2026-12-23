@@ -10,24 +10,14 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [
-      {
-        "title": "RKbot — Local AI Workstation",
-        "width": 1440,
-        "height": 920,
-        "minWidth": 1050,
-        "minHeight": 700,
-        "center": true
-      }
-    ],
-    "security": {
-      "csp": null
-    }
+    "windows": [{"title":"RKbot — Local AI Workstation","width":1440,"height":920,"minWidth":1050,"minHeight":700,"center":true}],
+    "security": {"csp":null}
   },
   "bundle": {
-    "active": true,
-    "targets": ["nsis"],
-    "shortDescription": "Your local AI assistant and coding workstation",
-    "category": "DeveloperTool"
+    "active":true,
+    "targets":["nsis"],
+    "externalBin":["binaries/rkbot-backend"],
+    "shortDescription":"Your local AI assistant and coding workstation",
+    "category":"DeveloperTool"
   }
 }
