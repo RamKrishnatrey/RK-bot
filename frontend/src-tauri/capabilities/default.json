@@ -3,5 +3,13 @@
   "identifier": "default",
   "description": "Default permissions for RKbot desktop window",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        { "name": "binaries/rkbot-backend", "sidecar": true, "args": true }
+      ]
+    }
+  ]
 }
