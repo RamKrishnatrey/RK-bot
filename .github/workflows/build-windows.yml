@@ -36,12 +36,25 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r backend/requirements.txt pyinstaller
+          python -m pip install -r backend/requirements.txt pyinstaller pillow
           Push-Location backend
           pyinstaller --noconfirm --clean --onefile --name rkbot-backend --collect-all uvicorn --collect-all fastapi --collect-all pydantic --collect-all httpx launcher.py
           Pop-Location
           New-Item -ItemType Directory -Force frontend/src-tauri/binaries | Out-Null
           Copy-Item backend/dist/rkbot-backend.exe frontend/src-tauri/binaries/rkbot-backend-x86_64-pc-windows-msvc.exe
+
+      - name: Generate Windows application icon
+        shell: pwsh
+        run: |
+          @'
+          from PIL import Image, ImageDraw
+          image = Image.new("RGBA", (256, 256), (20, 22, 26, 255))
+          draw = ImageDraw.Draw(image)
+          draw.rounded_rectangle((12, 12, 244, 244), radius=52, fill=(35, 39, 46, 255), outline=(85, 100, 120, 255), width=5)
+          draw.rounded_rectangle((48, 48, 208, 208), radius=34, fill=(25, 29, 36, 255))
+          draw.text((72, 103), "RK", fill=(225, 232, 242, 255), stroke_width=1)
+          image.save("frontend/src-tauri/icons/icon.ico", format="ICO", sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])
+          '@ | python -
 
       - name: Install frontend dependencies
         working-directory: frontend
