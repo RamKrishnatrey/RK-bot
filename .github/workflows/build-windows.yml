@@ -38,7 +38,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r backend/requirements.txt pyinstaller
           Push-Location backend
-          pyinstaller --noconfirm --clean --onefile --name rkbot-backend --collect-all uvicorn --collect-all fastapi --collect-all pydantic launcher.py
+          pyinstaller --noconfirm --clean --onefile --name rkbot-backend --collect-all uvicorn --collect-all fastapi --collect-all pydantic --collect-all httpx launcher.py
           Pop-Location
           New-Item -ItemType Directory -Force frontend/src-tauri/binaries | Out-Null
           Copy-Item backend/dist/rkbot-backend.exe frontend/src-tauri/binaries/rkbot-backend-x86_64-pc-windows-msvc.exe
